@@ -3,7 +3,7 @@
 Offline Android application built with Kotlin and Jetpack Compose.
 
 - Package: com.adi.bitlifesaveeditor
-- Current source version: 0.9.8-alpha (versionCode 14)
+- Current source version: 0.9.9-alpha (versionCode 15)
 - Android target: API 35 (Android 15)
 - Minimum Android: API 26
 - Root: not required
@@ -26,7 +26,7 @@ Alpha 0.9.8 carries a bounded, read-only Kotlin NRBF record walker for the exact
 
 The parser now also applies a global class-member allocation budget and rejects overflowing five-byte 7-bit string lengths. This is parser hardening only; it does not establish compatibility with a real BitLife save.
 
-Alpha 0.9.8 hardens NRBF string handling: malformed UTF-8 is rejected instead of being silently replaced, and overlong/non-canonical 7-bit encoded string lengths are rejected. Two synthetic regression tests cover these cases. This source change must pass a fresh CI run before the new APK is considered buildable. The prototype is not yet connected to the Money Editor patch path. Its unit tests use synthetic NRBF streams only. It must not be treated as proof that it can parse a real BitLife save until both user-supplied save copies are tested against it. The existing Money Editor remains the fixed-layout experimental patcher described below.
+Alpha 0.9.8 hardened NRBF string handling: malformed UTF-8 and overlong/non-canonical 7-bit encoded string lengths are rejected. Alpha 0.9.9 adds global MemberReference validation: reference IDs must be positive and every referenced object must exist by the end of the stream. Synthetic tests cover a valid alias, a zero ID, and a dangling reference outside the target finance path. These are read-only parser-hardening tests, not evidence of compatibility with a real BitLife save. The Alpha 0.9.9 source change must pass a fresh CI run before its APK is considered buildable. The prototype is not yet connected to the Money Editor patch path. Its unit tests use synthetic NRBF streams only. It must not be treated as proof that it can parse a real BitLife save until both user-supplied save copies are tested against it. The existing Money Editor remains the fixed-layout experimental patcher described below.
 
 ## Critical Money Editor limitation
 

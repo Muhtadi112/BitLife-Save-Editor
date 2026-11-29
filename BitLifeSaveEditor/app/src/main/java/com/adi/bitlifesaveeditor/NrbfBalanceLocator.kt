@@ -95,6 +95,7 @@ private class Parser(private val data: ByteArray) {
     private val metadata = HashMap<Int, ClassMetadata>()
     private val objects = HashMap<Int, ParsedObject>()
     private val objectIds = HashSet<Int>()
+    private val referenceIds = HashSet<Int>()
     private var position = 0
     private var rootId = 0
     private var objectCount = 0
@@ -120,6 +121,7 @@ private class Parser(private val data: ByteArray) {
             readRecordValue(0)
         }
         if (!messageEnded || position != data.size) return null
+        if (referenceIds.any { it !in objectIds }) fail("Unresolved NRBF object reference")
 
         val root = objects[rootId] ?: return null
         if (simpleTypeName(root.className) != "Life") return null
@@ -167,7 +169,13 @@ private class Parser(private val data: ByteArray) {
             }
             RECORD_BINARY_ARRAY -> readBinaryArray(depth)
             RECORD_PRIMITIVE_TYPED -> readPrimitive(readUnsignedByte())
-            RECORD_REFERENCE -> ParsedValue(referenceId = readInt())
+            RECORD_REFERENCE -> {
+                val referenceId = readInt()
+                if (referenceId <= 0) fail("Invalid NRBF object reference")
+                referenceIds += referenceId
+                if (referenceIds.size > MAX_OBJECTS) fail("NRBF reference limit exceeded")
+                ParsedValue(referenceId = referenceId)
+            }
             RECORD_NULL -> ParsedValue()
             RECORD_ARRAY_PRIMITIVE -> readSinglePrimitiveArray()
             RECORD_ARRAY_OBJECT, RECORD_ARRAY_STRING -> readSingleRecordArray(depth)

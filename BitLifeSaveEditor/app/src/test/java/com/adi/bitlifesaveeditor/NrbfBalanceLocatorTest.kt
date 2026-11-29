@@ -51,6 +51,9 @@ class NrbfBalanceLocatorTest {
         includeBankBalanceField: Boolean = true,
         appendClassWithId: Boolean = false,
         includeArrayNoise: Boolean = false,
+        includeResolvedReference: Boolean = false,
+        includeDanglingReference: Boolean = false,
+        danglingReferenceId: Int = 999999,
         withoutTypes: Boolean = false
     ): ByteArray {
         val writer = Writer()
@@ -67,14 +70,22 @@ class NrbfBalanceLocatorTest {
         writer.byte(if (withoutTypes) 3 else 5) // ClassWithMembers[AndTypes]: Life
         writer.int(1)
         writer.string(rootName)
-        val rootMemberCount = (if (includeFinancesField) 1 else 0) + (if (includeArrayNoise) 1 else 0)
+        val rootMemberCount =
+            (if (includeFinancesField) 1 else 0) +
+            (if (includeArrayNoise) 1 else 0) +
+            (if (includeResolvedReference) 1 else 0) +
+            (if (includeDanglingReference) 1 else 0)
         writer.int(rootMemberCount)
         if (includeFinancesField) writer.string("<Finances>k__BackingField")
         if (includeArrayNoise) writer.string("Noise")
+        if (includeResolvedReference) writer.string("FinanceAlias")
+        if (includeDanglingReference) writer.string("DanglingReference")
 
         if (!withoutTypes) {
             if (includeFinancesField) writer.byte(4) // BinaryType.Class
             if (includeArrayNoise) writer.byte(5) // BinaryType.ObjectArray
+            if (includeResolvedReference) writer.byte(2) // BinaryType.Object
+            if (includeDanglingReference) writer.byte(2) // BinaryType.Object
 
             if (includeFinancesField) {
                 writer.string(financesClassName)
@@ -114,6 +125,15 @@ class NrbfBalanceLocatorTest {
             writer.byte(6) // BinaryObjectString
             writer.int(4)
             writer.string("unrelated")
+        }
+
+        if (includeResolvedReference) {
+            writer.byte(9) // MemberReference to the previously serialized SimFinances object
+            writer.int(2)
+        }
+        if (includeDanglingReference) {
+            writer.byte(9) // MemberReference to a missing object
+            writer.int(danglingReferenceId)
         }
 
         if (appendClassWithId) {
@@ -241,6 +261,26 @@ class NrbfBalanceLocatorTest {
         malformed[23] = 0x00
         valid.copyOfRange(23, valid.size).copyInto(malformed, 24)
         assertNull(NrbfBalanceLocator.locate(malformed))
+    }
+
+    @Test
+    fun acceptsResolvedObjectReferenceToExistingFinanceObject() {
+        val location = NrbfBalanceLocator.locate(fixture(includeResolvedReference = true))
+
+        assertNotNull(location)
+        assertEquals(12345.5, location!!.value, 0.0)
+    }
+
+    @Test
+    fun rejectsNonPositiveObjectReferenceIds() {
+        assertNull(NrbfBalanceLocator.locate(
+            fixture(includeDanglingReference = true, danglingReferenceId = 0)
+        ))
+    }
+
+    @Test
+    fun rejectsUnresolvedObjectReferencesOutsideTargetPath() {
+        assertNull(NrbfBalanceLocator.locate(fixture(includeDanglingReference = true)))
     }
 
     @Test
