@@ -63,16 +63,20 @@ private class Parser(private val data: ByteArray) {
         const val MAX_CLASS_MEMBERS = 100_000
         const val MAX_TOTAL_MEMBERS = 250_000
         const val MAX_OBJECTS = 250_000
+        const val MAX_LIBRARIES = 1_024
         const val MAX_DEPTH = 128
     }
 
     private data class MemberType(
         val binaryType: Int,
-        val primitiveType: Int? = null
+        val primitiveType: Int? = null,
+        val className: String? = null,
+        val libraryId: Int? = null
     )
 
     private data class ClassMetadata(
         val className: String,
+        val libraryId: Int?,
         val memberNames: List<String>,
         val memberTypes: List<MemberType>
     )
@@ -87,13 +91,16 @@ private class Parser(private val data: ByteArray) {
 
     private class ParsedObject(
         val objectId: Int,
-        val className: String
+        val className: String,
+        val libraryId: Int?
     ) {
         val members = linkedMapOf<String, ParsedValue>()
     }
 
     private val metadata = HashMap<Int, ClassMetadata>()
     private val objects = HashMap<Int, ParsedObject>()
+    private val libraries = HashMap<Int, String>()
+    private val referencedLibraryIds = HashSet<Int>()
     private val objectIds = HashSet<Int>()
     private val referenceIds = HashSet<Int>()
     private var position = 0
@@ -122,14 +129,18 @@ private class Parser(private val data: ByteArray) {
         }
         if (!messageEnded || position != data.size) return null
         if (referenceIds.any { it !in objectIds }) fail("Unresolved NRBF object reference")
+        if (referencedLibraryIds.any { it !in libraries }) fail("Unresolved NRBF library reference")
 
         val root = objects[rootId] ?: return null
         if (simpleTypeName(root.className) != "Life") return null
+        val rootLibrary = root.libraryId?.let(libraries::get) ?: return null
+        if (simpleAssemblyName(rootLibrary) != "Assembly-CSharp") return null
 
         val financesValue = root.members["<Finances>k__BackingField"] ?: return null
         val financesId = financesValue.objectId ?: financesValue.referenceId ?: return null
         val finances = objects[financesId] ?: return null
         if (simpleTypeName(finances.className) != "SimFinances") return null
+        if (finances.libraryId != root.libraryId) return null
 
         val balance = finances.members["<BankBalance>k__BackingField"] ?: return null
         if (balance.primitiveType != PRIMITIVE_DOUBLE) return null
@@ -150,8 +161,11 @@ private class Parser(private val data: ByteArray) {
 
         var recordType = readUnsignedByte()
         while (recordType == RECORD_LIBRARY) {
-            readInt() // library id
-            readString()
+            val libraryId = readInt()
+            if (libraryId <= 0 || libraries.size >= MAX_LIBRARIES || libraries.containsKey(libraryId)) {
+                fail("Invalid or duplicate NRBF library id")
+            }
+            libraries[libraryId] = readString()
             recordType = readUnsignedByte()
         }
 
@@ -194,10 +208,11 @@ private class Parser(private val data: ByteArray) {
         val objectId = readInt()
         val className = readString()
         val memberNames = readMemberNames()
-        if (!systemClass) readInt() // library id
+        val libraryId = if (systemClass) null else readLibraryId()
 
         val classMetadata = ClassMetadata(
             className = className,
+            libraryId = libraryId,
             memberNames = memberNames,
             memberTypes = List(memberNames.size) { MemberType(BINARY_OBJECT) }
         )
@@ -212,11 +227,19 @@ private class Parser(private val data: ByteArray) {
 
         val binaryTypes = List(memberNames.size) { readUnsignedByte() }
         val memberTypes = binaryTypes.map { readMemberType(it) }
-        if (!systemClass) readInt() // library id
+        val libraryId = if (systemClass) null else readLibraryId()
 
-        val classMetadata = ClassMetadata(className, memberNames, memberTypes)
+        val classMetadata = ClassMetadata(className, libraryId, memberNames, memberTypes)
         metadata[objectId] = classMetadata
         return readClassInstance(objectId, classMetadata, depth + 1)
+    }
+
+    private fun readLibraryId(): Int {
+        val libraryId = readInt()
+        if (libraryId <= 0) fail("Invalid NRBF library reference")
+        referencedLibraryIds += libraryId
+        if (referencedLibraryIds.size > MAX_LIBRARIES) fail("NRBF library reference limit exceeded")
+        return libraryId
     }
 
     private fun readMemberNames(): List<String> {
@@ -233,14 +256,11 @@ private class Parser(private val data: ByteArray) {
     private fun readMemberType(binaryType: Int): MemberType {
         return when (binaryType) {
             BINARY_PRIMITIVE -> MemberType(binaryType, readUnsignedByte())
-            BINARY_SYSTEM_CLASS -> {
-                readString()
-                MemberType(binaryType)
-            }
+            BINARY_SYSTEM_CLASS -> MemberType(binaryType, className = readString())
             BINARY_CLASS -> {
-                readString()
-                readInt() // library id
-                MemberType(binaryType)
+                val className = readString()
+                val libraryId = readLibraryId()
+                MemberType(binaryType, className = className, libraryId = libraryId)
             }
             BINARY_PRIMITIVE_ARRAY -> MemberType(binaryType, readUnsignedByte())
             in 1..6 -> MemberType(binaryType)
@@ -254,7 +274,7 @@ private class Parser(private val data: ByteArray) {
         depth: Int
     ): ParsedValue {
         registerObjectId(objectId)
-        val instance = ParsedObject(objectId, classMetadata.className)
+        val instance = ParsedObject(objectId, classMetadata.className, classMetadata.libraryId)
         objects[objectId] = instance
 
         classMetadata.memberNames.forEachIndexed { index, memberName ->
@@ -396,6 +416,9 @@ private class Parser(private val data: ByteArray) {
 
     private fun simpleTypeName(name: String): String =
         name.substringBefore(',').substringAfterLast('.').trim()
+
+    private fun simpleAssemblyName(name: String): String =
+        name.substringBefore(',').trim()
 
     private fun readString(): String {
         var length = 0L
