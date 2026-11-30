@@ -54,7 +54,10 @@ class NrbfBalanceLocatorTest {
         includeResolvedReference: Boolean = false,
         includeDanglingReference: Boolean = false,
         danglingReferenceId: Int = 999999,
-        withoutTypes: Boolean = false
+        withoutTypes: Boolean = false,
+        libraryName: String = "Assembly-CSharp",
+        includeLibraryRecord: Boolean = true,
+        duplicateLibraryRecord: Boolean = false
     ): ByteArray {
         val writer = Writer()
         writer.byte(0) // SerializationHeaderRecord
@@ -63,9 +66,16 @@ class NrbfBalanceLocatorTest {
         writer.int(1)
         writer.int(0)
 
-        writer.byte(12) // BinaryLibrary
-        writer.int(1)
-        writer.string("Assembly-CSharp")
+        if (includeLibraryRecord) {
+            writer.byte(12) // BinaryLibrary
+            writer.int(1)
+            writer.string(libraryName)
+            if (duplicateLibraryRecord) {
+                writer.byte(12)
+                writer.int(1)
+                writer.string(libraryName)
+            }
+        }
 
         writer.byte(if (withoutTypes) 3 else 5) // ClassWithMembers[AndTypes]: Life
         writer.int(1)
@@ -281,6 +291,26 @@ class NrbfBalanceLocatorTest {
     @Test
     fun rejectsUnresolvedObjectReferencesOutsideTargetPath() {
         assertNull(NrbfBalanceLocator.locate(fixture(includeDanglingReference = true)))
+    }
+
+    @Test
+    fun acceptsVersionedAssemblyIdentityForBitLifeTypes() {
+        val location = NrbfBalanceLocator.locate(
+            fixture(libraryName = "Assembly-CSharp, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null")
+        )
+        assertNotNull(location)
+        assertEquals(12345.5, location!!.value, 0.0)
+    }
+
+    @Test
+    fun rejectsLifeTypeFromUnexpectedAssembly() {
+        assertNull(NrbfBalanceLocator.locate(fixture(libraryName = "Unrelated-Assembly")))
+    }
+
+    @Test
+    fun rejectsUnresolvedAndDuplicateLibraryIds() {
+        assertNull(NrbfBalanceLocator.locate(fixture(includeLibraryRecord = false)))
+        assertNull(NrbfBalanceLocator.locate(fixture(duplicateLibraryRecord = true)))
     }
 
     @Test
