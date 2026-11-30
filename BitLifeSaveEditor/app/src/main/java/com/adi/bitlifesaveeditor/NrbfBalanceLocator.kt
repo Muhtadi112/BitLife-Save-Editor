@@ -92,7 +92,8 @@ private class Parser(private val data: ByteArray) {
     private class ParsedObject(
         val objectId: Int,
         val className: String,
-        val libraryId: Int?
+        val libraryId: Int?,
+        val memberTypes: Map<String, MemberType>
     ) {
         val members = linkedMapOf<String, ParsedValue>()
     }
@@ -140,7 +141,16 @@ private class Parser(private val data: ByteArray) {
         val financesId = financesValue.objectId ?: financesValue.referenceId ?: return null
         val finances = objects[financesId] ?: return null
         if (simpleTypeName(finances.className) != "SimFinances") return null
-        if (finances.libraryId != root.libraryId) return null
+        val financesLibrary = finances.libraryId?.let(libraries::get) ?: return null
+        if (simpleAssemblyName(financesLibrary) != "Assembly-CSharp") return null
+
+        val declaredFinancesType = root.memberTypes["<Finances>k__BackingField"] ?: return null
+        if (declaredFinancesType.binaryType != BINARY_OBJECT) {
+            if (declaredFinancesType.binaryType != BINARY_CLASS ||
+                simpleTypeName(declaredFinancesType.className ?: "") != "SimFinances" ||
+                declaredFinancesType.libraryId != finances.libraryId
+            ) return null
+        }
 
         val balance = finances.members["<BankBalance>k__BackingField"] ?: return null
         if (balance.primitiveType != PRIMITIVE_DOUBLE) return null
@@ -274,7 +284,8 @@ private class Parser(private val data: ByteArray) {
         depth: Int
     ): ParsedValue {
         registerObjectId(objectId)
-        val instance = ParsedObject(objectId, classMetadata.className, classMetadata.libraryId)
+        val memberTypesByName = classMetadata.memberNames.zip(classMetadata.memberTypes).toMap()
+        val instance = ParsedObject(objectId, classMetadata.className, classMetadata.libraryId, memberTypesByName)
         objects[objectId] = instance
 
         classMetadata.memberNames.forEachIndexed { index, memberName ->
