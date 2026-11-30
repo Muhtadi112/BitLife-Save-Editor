@@ -45,6 +45,7 @@ class NrbfBalanceLocatorTest {
     private fun fixture(
         rootName: String = "Life",
         financesClassName: String = "SimFinances",
+        declaredFinancesClassName: String = financesClassName,
         bankFieldName: String = "<BankBalance>k__BackingField",
         bankPrimitiveType: Int = 6,
         includeFinancesField: Boolean = true,
@@ -98,7 +99,7 @@ class NrbfBalanceLocatorTest {
             if (includeDanglingReference) writer.byte(2) // BinaryType.Object
 
             if (includeFinancesField) {
-                writer.string(financesClassName)
+                writer.string(declaredFinancesClassName)
                 writer.int(1) // library id for member class type
             }
         }
@@ -193,6 +194,15 @@ class NrbfBalanceLocatorTest {
     @Test
     fun rejectsWrongFinancesClass() {
         assertNull(NrbfBalanceLocator.locate(fixture(financesClassName = "OtherClass")))
+    }
+
+    @Test
+    fun rejectsFinancesMemberTypeThatDoesNotMatchSerializedObject() {
+        assertNull(
+            NrbfBalanceLocator.locate(
+                fixture(declaredFinancesClassName = "UnrelatedFinances")
+            )
+        )
     }
 
     @Test
