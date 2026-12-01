@@ -49,6 +49,7 @@ class NrbfBalanceLocatorTest {
         bankFieldName: String = "<BankBalance>k__BackingField",
         bankPrimitiveType: Int = 6,
         includeFinancesField: Boolean = true,
+        financeFieldIsReference: Boolean = false,
         includeBankBalanceField: Boolean = true,
         appendClassWithId: Boolean = false,
         includeArrayNoise: Boolean = false,
@@ -83,29 +84,38 @@ class NrbfBalanceLocatorTest {
         writer.string(rootName)
         val rootMemberCount =
             (if (includeFinancesField) 1 else 0) +
+            (if (financeFieldIsReference) 1 else 0) +
             (if (includeArrayNoise) 1 else 0) +
             (if (includeResolvedReference) 1 else 0) +
             (if (includeDanglingReference) 1 else 0)
         writer.int(rootMemberCount)
+        if (financeFieldIsReference) writer.string("FinanceAlias")
         if (includeFinancesField) writer.string("<Finances>k__BackingField")
         if (includeArrayNoise) writer.string("Noise")
         if (includeResolvedReference) writer.string("FinanceAlias")
         if (includeDanglingReference) writer.string("DanglingReference")
 
         if (!withoutTypes) {
-            if (includeFinancesField) writer.byte(4) // BinaryType.Class
+            if (financeFieldIsReference) writer.byte(4) // BinaryType.Class: FinanceAlias
+            if (includeFinancesField) writer.byte(4) // BinaryType.Class: Finances
             if (includeArrayNoise) writer.byte(5) // BinaryType.ObjectArray
             if (includeResolvedReference) writer.byte(2) // BinaryType.Object
             if (includeDanglingReference) writer.byte(2) // BinaryType.Object
 
+            if (financeFieldIsReference) {
+                writer.string(financesClassName)
+                writer.int(1) // library id for FinanceAlias member class type
+            }
             if (includeFinancesField) {
                 writer.string(declaredFinancesClassName)
-                writer.int(1) // library id for member class type
+                writer.int(1) // library id for Finances member class type
             }
         }
         writer.int(1) // library id for Life class
 
-        if (includeFinancesField) {
+        if (financeFieldIsReference) {
+            // Serialize the object through FinanceAlias first; the actual Finances
+            // field below then points to the same object with MemberReference.
             writer.byte(if (withoutTypes) 3 else 5) // ClassWithMembers[AndTypes]: SimFinances
             writer.int(2)
             writer.string(financesClassName)
@@ -126,6 +136,35 @@ class NrbfBalanceLocatorTest {
                 6 -> writer.double(12345.5)
                 9 -> writer.long(12345L)
                 else -> writer.byte(0)
+            }
+        }
+
+        if (includeFinancesField) {
+            if (financeFieldIsReference) {
+                writer.byte(9) // MemberReference to FinanceAlias object id 2
+                writer.int(2)
+            } else {
+                writer.byte(if (withoutTypes) 3 else 5) // ClassWithMembers[AndTypes]: SimFinances
+                writer.int(2)
+                writer.string(financesClassName)
+                writer.int(if (includeBankBalanceField) 1 else 0)
+                if (includeBankBalanceField) {
+                    writer.string(bankFieldName)
+                    if (!withoutTypes) {
+                        writer.byte(0) // BinaryType.Primitive
+                        writer.byte(bankPrimitiveType)
+                    }
+                }
+                writer.int(1) // library id for SimFinances
+                if (withoutTypes && includeBankBalanceField) {
+                    writer.byte(8) // MemberPrimitiveTyped
+                    writer.byte(bankPrimitiveType)
+                }
+                when (bankPrimitiveType) {
+                    6 -> writer.double(12345.5)
+                    9 -> writer.long(12345L)
+                    else -> writer.byte(0)
+                }
             }
         }
 
@@ -169,6 +208,21 @@ class NrbfBalanceLocatorTest {
         assertEquals("Life", location.rootType)
         assertEquals("SimFinances", location.financesType)
         assertTrue(location.offset in 0 until data.size - 7)
+    }
+
+    @Test
+    fun followsFinancesMemberReferenceToPreviouslySerializedObject() {
+        val data = fixture(financeFieldIsReference = true)
+        val location = NrbfBalanceLocator.locate(data)
+
+        assertNotNull(location)
+        assertEquals(12345.5, location!!.value, 0.0)
+        assertEquals("Life", location.rootType)
+        assertEquals("SimFinances", location.financesType)
+        assertArrayEquals(
+            ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putDouble(12345.5).array(),
+            data.copyOfRange(location.offset, location.offset + 8)
+        )
     }
 
     @Test
