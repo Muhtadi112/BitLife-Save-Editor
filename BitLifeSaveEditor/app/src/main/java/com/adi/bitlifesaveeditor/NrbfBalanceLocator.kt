@@ -425,8 +425,13 @@ private class Parser(private val data: ByteArray) {
         if (names.toSet().size != names.size) fail("Duplicate NRBF member name")
     }
 
-    private fun simpleTypeName(name: String): String =
-        name.substringBefore(',').substringAfterLast('.').trim()
+    private fun simpleTypeName(name: String): String {
+        // NRBF stores the class name separately from its BinaryLibrary identity.
+        // A comma here is not an assembly qualifier; accepting and stripping it
+        // could make a malformed/ambiguous class name look like a trusted target.
+        if (name.contains(',')) return ""
+        return name.substringAfterLast('.').trim()
+    }
 
     private fun simpleAssemblyName(name: String): String =
         name.substringBefore(',').trim()
