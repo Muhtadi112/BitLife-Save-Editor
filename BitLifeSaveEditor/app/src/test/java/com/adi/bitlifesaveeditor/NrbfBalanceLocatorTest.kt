@@ -378,6 +378,31 @@ class NrbfBalanceLocatorTest {
     }
 
     @Test
+    fun acceptsNamespacedLifeAndFinancesTypeNames() {
+        val location = NrbfBalanceLocator.locate(
+            fixture(
+                rootName = "BitLife.Life",
+                financesClassName = "BitLife.SimFinances",
+                declaredFinancesClassName = "BitLife.SimFinances"
+            )
+        )
+
+        assertNotNull(location)
+        assertEquals(12345.5, location!!.value, 0.0)
+    }
+
+    @Test
+    fun rejectsAssemblyQualifiedClassNameSpoof() {
+        assertNull(NrbfBalanceLocator.locate(fixture(rootName = "Life, Assembly-CSharp")))
+        assertNull(NrbfBalanceLocator.locate(fixture(financesClassName = "SimFinances, Assembly-CSharp")))
+        assertNull(
+            NrbfBalanceLocator.locate(
+                fixture(declaredFinancesClassName = "SimFinances, Assembly-CSharp")
+            )
+        )
+    }
+
+    @Test
     fun rejectsInvalidHeaderAndOversizedInput() {
         val invalidHeader = fixture()
         invalidHeader[0] = 9
