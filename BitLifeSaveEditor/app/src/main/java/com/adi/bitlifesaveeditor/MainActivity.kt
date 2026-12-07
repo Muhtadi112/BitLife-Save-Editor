@@ -426,7 +426,7 @@ private fun EditorHome() {
                     Spacer(Modifier.height(8.dp))
                     Text("Status: $editStatus", color = Muted, fontSize = 10.sp)
                     if (editedHash.isNotEmpty()) Text("SHA-256 hasil: ${editedHash.take(16)}…", color = Muted, fontSize = 9.sp)
-                    Text("Patch eksperimental fixed-layout: memakai marker SimBankLoan dan asumsi offset 19 byte untuk kandidat Double. Hubungan offset ini BELUM divalidasi terhadap dua fixture save asli dalam build ini dan belum dibuktikan sebagai field BankBalance oleh parser NRBF struktural. Verifikasi byte hanya membuktikan perubahan terbatas pada salinan, bukan bahwa BitLife menerima save. Jangan timpa save asli.", color = Color(0xFFFFC56E), fontSize = 10.sp)
+                    Text("Patch eksperimental fixed-layout: memakai marker SimBankLoan dan asumsi offset 19 byte. Riwayat PR mencatat probe .NET eksternal pernah mengidentifikasi BankBalance pada dua revisi save, tetapi fixture tersebut tidak tersedia di CI dan parser Kotlin Android ini belum mem-parsing ulang save asli. Verifikasi byte hanya membuktikan perubahan terbatas pada salinan, bukan bahwa BitLife menerima save. Jangan timpa save asli.", color = Color(0xFFFFC56E), fontSize = 10.sp)
                 }
             }
         }
