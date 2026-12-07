@@ -13,19 +13,19 @@ internal data class BalanceSlot(
 /**
  * Experimental fixed-width patcher using a marker-relative offset.
  *
- * The intended target is:
+ * Historical PR documentation records that an external .NET NRBF probe decoded
+ * two real save revisions and identified the intended path:
  * Life.<Finances>k__BackingField -> SimFinances.<BankBalance>k__BackingField.
- * The current implementation searches for a unique "SimBankLoan" byte marker
- * and assumes the candidate Double begins 19 bytes after it. This relationship
- * has NOT been independently verified against supplied real-save fixtures in
- * this repository. Marker ordering is only a heuristic, not proof that the
- * candidate bytes are the serialized BankBalance field.
+ * The current Android implementation searches for a unique "SimBankLoan" byte
+ * marker and assumes the candidate Double begins 19 bytes after it. The two
+ * original save fixtures are not present in this repository/CI, and this Kotlin
+ * locator has not independently parsed those real files. Therefore this exact
+ * Android marker-to-value guard remains experimental and needs fixture replay.
  *
- * This is NOT a general BinaryFormatter parser/serializer. Do not treat a
- * successful patch verification as proof that BitLife will accept the file.
- * Keep this engine experimental until two same-version real-save fixtures are
- * compared with an independent NRBF reader and the edited copy is tested in game.
- * The source input is never modified; patch() returns a separate byte array.
+ * This is NOT a general BinaryFormatter parser/serializer. Byte-diff verification
+ * proves only that the returned copy changed in the intended eight-byte range;
+ * it does not prove BitLife will accept the file. The source input is never
+ * modified; patch() returns a separate byte array.
  */
 internal object BalancePatchEngine {
     private const val MARKER = "SimBankLoan"
