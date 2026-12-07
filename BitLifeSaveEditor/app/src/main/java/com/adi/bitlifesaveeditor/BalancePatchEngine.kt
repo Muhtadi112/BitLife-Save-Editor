@@ -11,18 +11,21 @@ internal data class BalanceSlot(
 )
 
 /**
- * Conservative fixed-width patcher for the BitLife NRBF layout validated so far.
+ * Experimental fixed-width patcher using a marker-relative offset.
  *
- * The safe .NET NRBF reader identified the actual field as:
+ * The intended target is:
  * Life.<Finances>k__BackingField -> SimFinances.<BankBalance>k__BackingField.
- * In two real revisions, its value bytes were 19 bytes after the unique
- * "SimBankLoan" type-metadata marker (not a live SimBankLoan object):
- *  - old save: 0xF2A3 = 1,000,000,000.0
- *  - new save: 0xF29F = 853,244.6095520258
+ * The current implementation searches for a unique "SimBankLoan" byte marker
+ * and assumes the candidate Double begins 19 bytes after it. This relationship
+ * has NOT been independently verified against supplied real-save fixtures in
+ * this repository. Marker ordering is only a heuristic, not proof that the
+ * candidate bytes are the serialized BankBalance field.
  *
- * This is NOT a general BinaryFormatter parser/serializer. The engine fails
- * closed unless the known NRBF + finance metadata signature is present, and
- * only patches a copied file. Other BitLife layouts still need validation.
+ * This is NOT a general BinaryFormatter parser/serializer. Do not treat a
+ * successful patch verification as proof that BitLife will accept the file.
+ * Keep this engine experimental until two same-version real-save fixtures are
+ * compared with an independent NRBF reader and the edited copy is tested in game.
+ * The source input is never modified; patch() returns a separate byte array.
  */
 internal object BalancePatchEngine {
     private const val MARKER = "SimBankLoan"
