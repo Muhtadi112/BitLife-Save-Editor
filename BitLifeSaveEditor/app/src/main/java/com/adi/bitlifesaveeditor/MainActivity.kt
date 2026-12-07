@@ -426,7 +426,7 @@ private fun EditorHome() {
                     Spacer(Modifier.height(8.dp))
                     Text("Status: $editStatus", color = Muted, fontSize = 10.sp)
                     if (editedHash.isNotEmpty()) Text("SHA-256 hasil: ${editedHash.take(16)}…", color = Muted, fontSize = 9.sp)
-                    Text("Patch fixed-layout: memeriksa header NRBF dan metadata Life.Finances/SimFinances/BankBalance. Pemetaan field dicocokkan dengan decoder NRBF aman pada dua revisi save; ini belum parser/serializer penuh dan belum menjamin BitLife menerima hasilnya. Selalu uji salinan, jangan timpa save asli.", color = Color(0xFFFFC56E), fontSize = 10.sp)
+                    Text("Patch eksperimental fixed-layout: memakai marker SimBankLoan dan asumsi offset 19 byte untuk kandidat Double. Hubungan offset ini BELUM divalidasi terhadap dua fixture save asli dalam build ini dan belum dibuktikan sebagai field BankBalance oleh parser NRBF struktural. Verifikasi byte hanya membuktikan perubahan terbatas pada salinan, bukan bahwa BitLife menerima save. Jangan timpa save asli.", color = Color(0xFFFFC56E), fontSize = 10.sp)
                 }
             }
         }
