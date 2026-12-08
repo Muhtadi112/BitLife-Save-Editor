@@ -59,7 +59,8 @@ class NrbfBalanceLocatorTest {
         withoutTypes: Boolean = false,
         libraryName: String = "Assembly-CSharp",
         includeLibraryRecord: Boolean = true,
-        duplicateLibraryRecord: Boolean = false
+        duplicateLibraryRecord: Boolean = false,
+        nullRunRecord: Int? = null
     ): ByteArray {
         val writer = Writer()
         writer.byte(0) // SerializationHeaderRecord
@@ -171,7 +172,11 @@ class NrbfBalanceLocatorTest {
         if (includeArrayNoise) {
             writer.byte(16) // ArraySingleObject
             writer.int(3)
-            writer.int(1)
+            writer.int(if (nullRunRecord == null) 1 else 3)
+            if (nullRunRecord != null) {
+                writer.byte(nullRunRecord)
+                if (nullRunRecord == 13) writer.byte(2) else writer.int(2)
+            }
             writer.byte(6) // BinaryObjectString
             writer.int(4)
             writer.string("unrelated")
@@ -400,6 +405,21 @@ class NrbfBalanceLocatorTest {
                 fixture(declaredFinancesClassName = "SimFinances, Assembly-CSharp")
             )
         )
+    }
+
+    @Test
+    fun skipsByteAndIntNullRunsInsideObjectArrays() {
+        val byteRun = NrbfBalanceLocator.locate(
+            fixture(includeArrayNoise = true, nullRunRecord = 13)
+        )
+        val intRun = NrbfBalanceLocator.locate(
+            fixture(includeArrayNoise = true, nullRunRecord = 14)
+        )
+
+        assertNotNull(byteRun)
+        assertEquals(12345.5, byteRun!!.value, 0.0)
+        assertNotNull(intRun)
+        assertEquals(12345.5, intRun!!.value, 0.0)
     }
 
     @Test
