@@ -60,7 +60,8 @@ class NrbfBalanceLocatorTest {
         libraryName: String = "Assembly-CSharp",
         includeLibraryRecord: Boolean = true,
         duplicateLibraryRecord: Boolean = false,
-        nullRunRecord: Int? = null
+        nullRunRecord: Int? = null,
+        nullRunCount: Int = 2
     ): ByteArray {
         val writer = Writer()
         writer.byte(0) // SerializationHeaderRecord
@@ -175,7 +176,7 @@ class NrbfBalanceLocatorTest {
             writer.int(if (nullRunRecord == null) 1 else 3)
             if (nullRunRecord != null) {
                 writer.byte(nullRunRecord)
-                if (nullRunRecord == 13) writer.byte(2) else writer.int(2)
+                if (nullRunRecord == 13) writer.byte(nullRunCount) else writer.int(nullRunCount)
             }
             writer.byte(6) // BinaryObjectString
             writer.int(4)
@@ -420,6 +421,34 @@ class NrbfBalanceLocatorTest {
         assertEquals(12345.5, byteRun!!.value, 0.0)
         assertNotNull(intRun)
         assertEquals(12345.5, intRun!!.value, 0.0)
+    }
+
+    @Test
+    fun rejectsZeroLengthNullRuns() {
+        assertNull(
+            NrbfBalanceLocator.locate(
+                fixture(includeArrayNoise = true, nullRunRecord = 13, nullRunCount = 0)
+            )
+        )
+        assertNull(
+            NrbfBalanceLocator.locate(
+                fixture(includeArrayNoise = true, nullRunRecord = 14, nullRunCount = 0)
+            )
+        )
+    }
+
+    @Test
+    fun rejectsNullRunsLargerThanRemainingArrayElements() {
+        assertNull(
+            NrbfBalanceLocator.locate(
+                fixture(includeArrayNoise = true, nullRunRecord = 13, nullRunCount = 4)
+            )
+        )
+        assertNull(
+            NrbfBalanceLocator.locate(
+                fixture(includeArrayNoise = true, nullRunRecord = 14, nullRunCount = 4)
+            )
+        )
     }
 
     @Test
