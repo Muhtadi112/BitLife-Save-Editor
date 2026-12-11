@@ -61,7 +61,8 @@ class NrbfBalanceLocatorTest {
         includeLibraryRecord: Boolean = true,
         duplicateLibraryRecord: Boolean = false,
         nullRunRecord: Int? = null,
-        nullRunCount: Int = 2
+        nullRunCount: Int = 2,
+        bankBalanceValue: Double = 12345.5
     ): ByteArray {
         val writer = Writer()
         writer.byte(0) // SerializationHeaderRecord
@@ -135,7 +136,7 @@ class NrbfBalanceLocatorTest {
                 writer.byte(bankPrimitiveType)
             }
             when (bankPrimitiveType) {
-                6 -> writer.double(12345.5)
+                6 -> writer.double(bankBalanceValue)
                 9 -> writer.long(12345L)
                 else -> writer.byte(0)
             }
@@ -163,7 +164,7 @@ class NrbfBalanceLocatorTest {
                     writer.byte(bankPrimitiveType)
                 }
                 when (bankPrimitiveType) {
-                    6 -> writer.double(12345.5)
+                    6 -> writer.double(bankBalanceValue)
                     9 -> writer.long(12345L)
                     else -> writer.byte(0)
                 }
@@ -449,6 +450,13 @@ class NrbfBalanceLocatorTest {
                 fixture(includeArrayNoise = true, nullRunRecord = 14, nullRunCount = 4)
             )
         )
+    }
+
+    @Test
+    fun rejectsNonFiniteBankBalanceValues() {
+        listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY).forEach { value ->
+            assertNull(NrbfBalanceLocator.locate(fixture(bankBalanceValue = value)))
+        }
     }
 
     @Test
