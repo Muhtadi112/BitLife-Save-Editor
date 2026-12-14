@@ -21,9 +21,72 @@ internal data class NrbfBalanceLocation(
     val financesType: String
 )
 
+internal enum class NrbfErrorCode {
+    INVALID_HEADER,
+    INPUT_TOO_LARGE,
+    MALFORMED_STREAM,
+    UNSUPPORTED_RECORD,
+    RESOURCE_LIMIT,
+    TARGET_NOT_FOUND,
+    INVALID_BALANCE
+}
+
+internal sealed interface NrbfBalanceParseResult {
+    data class Success(val location: NrbfBalanceLocation) : NrbfBalanceParseResult
+    data class Failure(val code: NrbfErrorCode, val description: String) : NrbfBalanceParseResult
+}
+
 internal object NrbfBalanceLocator {
+    fun locateDetailed(data: ByteArray): NrbfBalanceParseResult {
+        if (data.size < 17 || data.firstOrNull()?.toInt()?.and(0xff) != 0) {
+            return NrbfBalanceParseResult.Failure(
+                NrbfErrorCode.INVALID_HEADER,
+                "File does not begin with a complete NRBF serialization header."
+            )
+        }
+        if (data.size > 64 * 1024 * 1024) {
+            return NrbfBalanceParseResult.Failure(
+                NrbfErrorCode.INPUT_TOO_LARGE,
+                "Save exceeds the 64 MiB parser limit."
+            )
+        }
+
+        return try {
+            val location = Parser(data).locate()
+            if (location != null) {
+                NrbfBalanceParseResult.Success(location)
+            } else {
+                NrbfBalanceParseResult.Failure(
+                    NrbfErrorCode.TARGET_NOT_FOUND,
+                    "The expected Life.Finances.SimFinances.BankBalance Double field was not found or did not match its declared type."
+                )
+            }
+        } catch (error: IllegalArgumentException) {
+            val message = error.message ?: "Malformed NRBF stream."
+            val code = when {
+                message.startsWith("Unsupported NRBF record") ||
+                    message.startsWith("Unsupported NRBF primitive") ||
+                    message.startsWith("Unsupported NRBF binary type") ->
+                    NrbfErrorCode.UNSUPPORTED_RECORD
+                message.contains("limit") || message.contains("too large") ||
+                    message.contains("budget") || message.contains("nesting") ->
+                    NrbfErrorCode.RESOURCE_LIMIT
+                message.contains("Double") || message.contains("balance") ->
+                    NrbfErrorCode.INVALID_BALANCE
+                else -> NrbfErrorCode.MALFORMED_STREAM
+            }
+            NrbfBalanceParseResult.Failure(code, message)
+        } catch (_: Exception) {
+            NrbfBalanceParseResult.Failure(
+                NrbfErrorCode.MALFORMED_STREAM,
+                "NRBF parsing failed unexpectedly; no data was modified."
+            )
+        }
+    }
+
+    /** Compatibility adapter for existing callers; new code should inspect locateDetailed(). */
     fun locate(data: ByteArray): NrbfBalanceLocation? =
-        runCatching { Parser(data).locate() }.getOrNull()
+        (locateDetailed(data) as? NrbfBalanceParseResult.Success)?.location
 }
 
 private class Parser(private val data: ByteArray) {
