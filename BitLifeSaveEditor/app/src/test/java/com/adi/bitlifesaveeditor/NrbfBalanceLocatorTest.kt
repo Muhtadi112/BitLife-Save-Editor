@@ -460,6 +460,37 @@ class NrbfBalanceLocatorTest {
     }
 
     @Test
+    fun detailedResultReturnsLocatedBalanceOnValidFixture() {
+        val result = NrbfBalanceLocator.locateDetailed(fixture())
+        assertTrue(result is NrbfBalanceParseResult.Success)
+        assertEquals(12345.5, (result as NrbfBalanceParseResult.Success).location.value, 0.0)
+    }
+
+    @Test
+    fun detailedResultClassifiesInvalidHeader() {
+        val malformed = fixture()
+        malformed[0] = 9
+        val result = NrbfBalanceLocator.locateDetailed(malformed)
+        assertTrue(result is NrbfBalanceParseResult.Failure)
+        assertEquals(
+            NrbfErrorCode.INVALID_HEADER,
+            (result as NrbfBalanceParseResult.Failure).code
+        )
+    }
+
+    @Test
+    fun detailedResultClassifiesUnsupportedRecord() {
+        val malformed = fixture()
+        malformed[17] = 99
+        val result = NrbfBalanceLocator.locateDetailed(malformed)
+        assertTrue(result is NrbfBalanceParseResult.Failure)
+        assertEquals(
+            NrbfErrorCode.UNSUPPORTED_RECORD,
+            (result as NrbfBalanceParseResult.Failure).code
+        )
+    }
+
+    @Test
     fun rejectsInvalidHeaderAndOversizedInput() {
         val invalidHeader = fixture()
         invalidHeader[0] = 9
