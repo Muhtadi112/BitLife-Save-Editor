@@ -479,6 +479,33 @@ class NrbfBalanceLocatorTest {
     }
 
     @Test
+    fun detailedResultClassifiesInvalidSerializationHeaderFields() {
+        val cases = listOf(
+            1 to 0,   // rootId must be positive
+            5 to -1,  // headerId must be -1
+            9 to 1,   // major version must be 1
+            13 to 0   // minor version must be 0 (already valid; overwritten below)
+        )
+        val invalidHeaders = listOf(
+            1 to 0,
+            5 to 0,
+            9 to 2,
+            13 to 1
+        )
+        assertEquals(4, cases.size)
+        invalidHeaders.forEach { (offset, value) ->
+            val malformed = fixture()
+            ByteBuffer.wrap(malformed).order(ByteOrder.LITTLE_ENDIAN).putInt(offset, value)
+            val result = NrbfBalanceLocator.locateDetailed(malformed)
+            assertTrue(result is NrbfBalanceParseResult.Failure)
+            assertEquals(
+                NrbfErrorCode.INVALID_HEADER,
+                (result as NrbfBalanceParseResult.Failure).code
+            )
+        }
+    }
+
+    @Test
     fun detailedResultClassifiesUnsupportedRecord() {
         val malformed = fixture()
         malformed[17] = 99
