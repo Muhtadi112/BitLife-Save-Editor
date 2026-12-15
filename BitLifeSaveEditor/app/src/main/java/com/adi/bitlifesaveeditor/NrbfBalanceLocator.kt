@@ -51,6 +51,21 @@ internal object NrbfBalanceLocator {
             )
         }
 
+        // Validate the complete SerializationHeaderRecord before entering the
+        // walker. Otherwise invalid root/header/version fields are misreported
+        // as TARGET_NOT_FOUND when Parser.locate() returns null.
+        val header = ByteBuffer.wrap(data, 1, 16).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val rootId = header.int
+        val headerId = header.int
+        val majorVersion = header.int
+        val minorVersion = header.int
+        if (rootId <= 0 || headerId != -1 || majorVersion != 1 || minorVersion != 0) {
+            return NrbfBalanceParseResult.Failure(
+                NrbfErrorCode.INVALID_HEADER,
+                "NRBF serialization header fields are invalid or unsupported."
+            )
+        }
+
         return try {
             val location = Parser(data).locate()
             if (location != null) {
