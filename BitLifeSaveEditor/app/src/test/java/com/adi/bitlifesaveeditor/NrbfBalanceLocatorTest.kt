@@ -517,4 +517,31 @@ class NrbfBalanceLocatorTest {
         assertNull(NrbfBalanceLocator.locate(invalidHeader))
         assertNull(NrbfBalanceLocator.locate(ByteArray(64 * 1024 * 1024 + 1)))
     }
+
+    @Test
+    fun detailedResultClassifiesNonFiniteBankBalanceAsInvalidBalance() {
+        val result = NrbfBalanceLocator.locateDetailed(
+            fixture(bankBalanceValue = Double.NaN)
+        )
+
+        assertTrue(result is NrbfBalanceParseResult.Failure)
+        assertEquals(
+            NrbfErrorCode.INVALID_BALANCE,
+            (result as NrbfBalanceParseResult.Failure).code
+        )
+    }
+
+    @Test
+    fun detailedResultClassifiesWrongBankBalancePrimitiveAsInvalidBalance() {
+        val result = NrbfBalanceLocator.locateDetailed(
+            fixture(bankPrimitiveType = 9)
+        )
+
+        assertTrue(result is NrbfBalanceParseResult.Failure)
+        assertEquals(
+            NrbfErrorCode.INVALID_BALANCE,
+            (result as NrbfBalanceParseResult.Failure).code
+        )
+    }
+
 }
