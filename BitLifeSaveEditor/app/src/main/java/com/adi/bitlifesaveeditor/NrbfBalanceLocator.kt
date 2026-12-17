@@ -231,10 +231,16 @@ private class Parser(private val data: ByteArray) {
         }
 
         val balance = finances.members["<BankBalance>k__BackingField"] ?: return null
-        if (balance.primitiveType != PRIMITIVE_DOUBLE) return null
-        val offset = balance.primitiveOffset ?: return null
-        val value = balance.doubleValue ?: return null
-        if (!value.isFinite()) return null
+        if (balance.primitiveType != PRIMITIVE_DOUBLE) {
+            fail("Invalid BankBalance primitive type: expected Double")
+        }
+        val offset = balance.primitiveOffset
+            ?: fail("Invalid BankBalance value offset")
+        val value = balance.doubleValue
+            ?: fail("Invalid BankBalance Double value")
+        if (!value.isFinite()) {
+            fail("Invalid BankBalance value: non-finite Double")
+        }
 
         return NrbfBalanceLocation(
             offset = offset,
