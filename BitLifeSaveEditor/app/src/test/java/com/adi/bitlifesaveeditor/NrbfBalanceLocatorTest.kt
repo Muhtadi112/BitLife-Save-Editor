@@ -42,7 +42,7 @@ class NrbfBalanceLocatorTest {
         fun bytes(): ByteArray = output.toByteArray()
     }
 
-    private fun fixture(
+    internal fun fixture(
         rootName: String = "Life",
         financesClassName: String = "SimFinances",
         declaredFinancesClassName: String = financesClassName,
