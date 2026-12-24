@@ -159,7 +159,7 @@ private fun EditorHome() {
     var sourceBytes by remember { mutableStateOf<ByteArray?>(null) }
     var sourceUriString by remember { mutableStateOf<String?>(null) }
     var editedBytes by remember { mutableStateOf<ByteArray?>(null) }
-    var balanceSlot by remember { mutableStateOf<BalanceSlot?>(null) }
+    var balanceInspection by remember { mutableStateOf<NrbfBalanceInspection?>(null) }
     var selectedBalancePreset by remember { mutableStateOf("2 Miliar") }
     var customBalanceText by remember { mutableStateOf("2000000000") }
     var editedBalanceAmount by remember { mutableStateOf<Double?>(null) }
@@ -199,7 +199,7 @@ private fun EditorHome() {
             sourceBytes = null
             sourceUriString = null
             editedBytes = null
-            balanceSlot = null
+            balanceInspection = null
             editedBalanceAmount = null
             sourceHash = ""
             editedHash = ""
@@ -214,10 +214,10 @@ private fun EditorHome() {
                 sourceHash = BalancePatchEngine.sha256(bytes)
                 size = bytes.size.toLong()
                 fileName = uri.lastPathSegment?.substringAfterLast('/') ?: "BitLife save"
-                balanceSlot = BalancePatchEngine.inspect(bytes)
+                balanceInspection = NrbfBalancePatchEngine.inspect(bytes)
                 selectedBalancePreset = "2 Miliar"
                 customBalanceText = "2000000000"
-                editStatus = if (balanceSlot != null) {
+                editStatus = if (balanceInspection != null) {
                     "Save siap. Periksa saldo yang terdeteksi sebelum menerapkan."
                 } else {
                     "Header NRBF atau kandidat saldo tidak lolos validasi. Fitur uang dikunci untuk mencegah salah edit."
@@ -225,7 +225,7 @@ private fun EditorHome() {
             } catch (e: Exception) {
                 sourceBytes = null
                 sourceUriString = null
-                balanceSlot = null
+                balanceInspection = null
                 sourceHash = ""
                 size = 0L
                 fileName = "Save gagal dibaca"
@@ -264,16 +264,16 @@ private fun EditorHome() {
     val exportEdited = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val bytes = editedBytes
         val original = sourceBytes
-        val slot = balanceSlot
+        val inspection = balanceInspection
         val expectedAmount = editedBalanceAmount
-        if (uri != null && bytes != null && original != null && slot != null && expectedAmount != null) {
+        if (uri != null && bytes != null && original != null && inspection != null && expectedAmount != null) {
             val currentSource = runCatching { readSourceSnapshot(context, sourceUriString) }.getOrNull()
             if (!SourceSnapshotGuard.matches(original, currentSource)) {
                 editStatus = "Ekspor dibatalkan: save sumber berubah atau tidak bisa dibaca ulang sejak diimpor. Impor ulang dan terapkan edit lagi."
             } else if (!canExportToNewFile(context, sourceUriString, uri, original)) {
                 editStatus = "Ekspor dibatalkan: tujuan tidak terbukti sebagai file baru atau berpotensi mengarah ke save asli. Pilih file baru yang bisa dibaca."
             } else try {
-                if (!BalancePatchEngine.verifyPatched(original, bytes, slot, expectedAmount)) {
+                if (!NrbfBalancePatchEngine.verify(original, bytes, inspection, expectedAmount)) {
                     editStatus = "Verifikasi sebelum ekspor gagal. File tidak ditulis."
                 } else {
                     val readBack = writeAndReadBack(context, uri, bytes)
@@ -281,7 +281,8 @@ private fun EditorHome() {
                     if (!SourceSnapshotGuard.matches(original, sourceAfterExport)) {
                         editStatus = "Salinan sudah ditulis, tetapi sumber berubah selama ekspor atau tidak bisa dibaca ulang. Buang hasil ekspor; jangan pasang di BitLife."
                     } else if (readBack == null ||
-                        !ExportVerifier.verifyEdited(original, bytes, readBack, slot, expectedAmount) ||
+                        !bytes.contentEquals(readBack) ||
+                        !NrbfBalancePatchEngine.verify(original, readBack, inspection, expectedAmount) ||
                         BalancePatchEngine.sha256(readBack) != editedHash
                     ) {
                         editStatus = "Ekspor tidak dapat diverifikasi saat dibaca ulang. Jangan gunakan atau pasang file ini."
@@ -340,13 +341,13 @@ private fun EditorHome() {
             Spacer(Modifier.height(8.dp))
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.padding(16.dp)) {
-                    val slot = balanceSlot
-                    if (slot == null) {
+                    val inspection = balanceInspection
+                    if (inspection == null) {
                         Text("Import save dengan struktur yang dikenali untuk mengaktifkan editor uang.", color = Muted, fontSize = 12.sp)
                     } else {
                         Text("Kandidat nilai saldo", color = Muted, fontSize = 10.sp)
-                        Text(String.format(Locale.US, "%,.2f", slot.value), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                        Text("BankBalance (kandidat) · Finances · offset 0x${slot.offset.toString(16).uppercase(Locale.US)}", color = Muted, fontSize = 10.sp)
+                        Text(String.format(Locale.US, "%,.2f", inspection.location.value), color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                        Text("BankBalance (kandidat) · Finances · offset 0x${inspection.location.offset.toString(16).uppercase(Locale.US)}", color = Muted, fontSize = 10.sp)
                         Spacer(Modifier.height(10.dp))
                         Text("Pilih nominal saldo", color = Muted, fontSize = 10.sp)
                         Spacer(Modifier.height(5.dp))
@@ -401,7 +402,7 @@ private fun EditorHome() {
                                 val amount = BalanceAmountParser.parse(customBalanceText)
                                 val original = sourceBytes
                                 val patched = if (amount != null && original != null) {
-                                    BalancePatchEngine.patch(original, slot, amount)
+                                    NrbfBalancePatchEngine.patch(original, inspection, amount)
                                 } else null
                                 if (patched == null || amount == null) {
                                     editedBytes = null
@@ -412,7 +413,7 @@ private fun EditorHome() {
                                     editedBytes = patched
                                     editedBalanceAmount = amount
                                     editedHash = BalancePatchEngine.sha256(patched)
-                                    editStatus = "Salinan kandidat berhasil dipatch dan lolos pemeriksaan byte. Penerimaan BitLife belum diuji; save asli tetap utuh."
+                                    editStatus = "Salinan berhasil dipatch melalui lokasi NRBF, diparse ulang, dan lolos byte-diff. Penerimaan BitLife belum diuji; save asli tetap utuh."
                                 }
                             },
                             modifier = Modifier.fillMaxWidth()
@@ -426,7 +427,7 @@ private fun EditorHome() {
                     Spacer(Modifier.height(8.dp))
                     Text("Status: $editStatus", color = Muted, fontSize = 10.sp)
                     if (editedHash.isNotEmpty()) Text("SHA-256 hasil: ${editedHash.take(16)}…", color = Muted, fontSize = 9.sp)
-                    Text("Patch eksperimental fixed-layout: memakai marker SimBankLoan dan asumsi offset 19 byte. Riwayat PR mencatat probe .NET eksternal pernah mengidentifikasi BankBalance pada dua revisi save, tetapi fixture tersebut tidak tersedia di CI dan parser Kotlin Android ini belum mem-parsing ulang save asli. Verifikasi byte hanya membuktikan perubahan terbatas pada salinan, bukan bahwa BitLife menerima save. Jangan timpa save asli.", color = Color(0xFFFFC56E), fontSize = 10.sp)
+                    Text("Money Editor memakai NRBF locator dan copy-on-write patcher. Pengujian yang tersedia memakai fixture NRBF sintetis; belum ada validasi save BitLife asli atau penerimaan di dalam game. Ekspor hanya ke file baru dan jangan timpa save asli.", color = Color(0xFFFFC56E), fontSize = 10.sp)
                 }
             }
         }
